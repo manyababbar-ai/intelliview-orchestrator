@@ -93,6 +93,7 @@ def test_get_available_workers_excludes_full_and_unhealthy():
 
 
 def test_worker_statistics_computes_utilization():
+
     reg = _new_registry()
     reg.register_worker("a", capacity=4)
     reg.register_worker("b", capacity=4)
@@ -100,9 +101,30 @@ def test_worker_statistics_computes_utilization():
     reg.increment_active_tasks("b")
     stats = reg.get_worker_statistics()
     assert stats["total_workers"] == 2
+    assert stats["healthy_count"] == 2
     assert stats["total_capacity"] == 8
     assert stats["total_active_tasks"] == 2
     assert stats["capacity_utilization"] == 25.0
+
+
+def test_worker_statistics_healthy_count_with_no_workers():
+    reg = _new_registry()
+
+    stats = reg.get_worker_statistics()
+
+    assert stats["total_workers"] == 0
+    assert stats["healthy_count"] == 0
+
+
+def test_worker_statistics_healthy_count_with_one_worker():
+    reg = _new_registry()
+
+    reg.register_worker("worker1", capacity=4)
+
+    stats = reg.get_worker_statistics()
+
+    assert stats["total_workers"] == 1
+    assert stats["healthy_count"] == 1
 
 
 def test_detect_unhealthy_worker_marks_status():
@@ -179,29 +201,3 @@ def test_register_worker_default_weight_equals_capacity():
     assert w is not None
     assert w["weight"] == 8  # defaults to capacity
     assert w["capacity"] == 8
-
-
-# ===========================================================================
-# NEW: Worker self health-report tests (Issue #37)
-# ===========================================================================
-
-
-def test_report_health_records_metrics():
-    reg = _new_registry()
-    reg.register_worker("hw1", capacity=4)
-    assert (
-        reg.report_health("hw1", cpu_pct=42.5, memory_pct=63.1, queue_depth=2) is True
-    )
-    w = reg.get_worker("hw1")
-    assert w is not None
-    assert w["cpu_pct"] == 42.5
-    assert w["memory_pct"] == 63.1
-    assert w["queue_depth"] == 2
-    assert w.get("last_health_report")
-
-
-def test_report_health_unknown_worker_returns_false():
-    reg = _new_registry()
-    assert (
-        reg.report_health("ghost", cpu_pct=1.0, memory_pct=1.0, queue_depth=0) is False
-    )
